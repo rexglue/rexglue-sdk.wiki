@@ -19,6 +19,9 @@ cmake --preset linux-amd64  # Linux
 cmake --build out/build/[preset name] --target install
 ```
 
+> [!TIP]
+> **Windows contributors:** [[PSReX Dev Tooling]] provides `rex-*` PowerShell aliases that wrap these cmake commands. Run `Import-Module ./scripts/PSReX` then use `rex-configure`, `rex-build`, etc.
+
 ## Code Style
 
 The project uses [**Google C++ Style**](https://google.github.io/styleguide/cppguide.html) with project-specific conventions.

@@ -3,6 +3,7 @@
 * [[Home]]
 * [[Contributing]]
 * [[Getting Started]]
+* [[PSReX Dev Tooling]]
 
 **CLI Reference**
 

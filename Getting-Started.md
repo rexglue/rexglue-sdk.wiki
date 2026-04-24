@@ -6,7 +6,7 @@ This page covers the shortest path from zero to a building ReXGlue recompiled pr
 
 - **CMake 3.25+**
 - **Ninja** build system
-- [Optional] PowerShell 7 for PSReX
+- [Optional] PowerShell 7 for [[PSReX Dev Tooling]] (`rex-*` aliases that wrap the cmake workflow)
 
 ### Windows
 
