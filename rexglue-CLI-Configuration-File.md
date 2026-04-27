@@ -195,7 +195,7 @@ Hooks with `after_instruction = true` fire after the instruction at the hooked a
 
 Map CRT function names to their guest addresses under the `[rexcrt]` table. The codegen emits `rexcrt_<Name>` symbols instead of generic `sub_XXXXXXXX` names, and the SDK runtime provides native host implementations that replace the original PPC code. See [[Memory]] for the ReXCRT allocator implementation details.
 
-See [[ReXApp & Project Template]] for how to use `PPC_HOOK` and `PPC_FUNC` to override generated functions.
+See [[Function Overrides]] for how to use `REX_HOOK`, `REX_HOOK_RAW`, and the stub family to override generated functions.
 
 The SDK provides native implementations for the following function groups:
 
@@ -207,8 +207,8 @@ The SDK provides native implementations for the following function groups:
 | String | `strncmp`, `strncpy`, `strchr`, `strstr`, `strrchr`, `strtok`, `_stricmp`, `strcpy_s`, `lstrlenA`, `lstrcpyA`, `lstrcpynA`, `lstrcatA`, `lstrcmpiA` |
 
 > [!IMPORTANT]
-> The **heap** group is validated as all-or-nothing. If you specify any heap function, you must specify all four. When the heap group is present, the generated `ppc_config.h` defines `REXCRT_HEAP 1`, which tells the runtime to initialize the ReXCRT allocator after loading the XEX image.
+> The **heap** group is validated as all-or-nothing. If you specify any heap function, you must specify all four. When the heap group is present, the generated `_init.h` defines `REXCRT_HEAP 1`, which tells the runtime to initialize the ReXCRT allocator after loading the XEX image.
 
-Any function name mapped in `[rexcrt]` that has a corresponding `REXCRT_EXPORT` in the SDK will be handled natively. Functions without SDK implementations will still be renamed to `rexcrt_<Name>` but must be implemented in your project code.
+Any function name mapped in `[rexcrt]` that has a corresponding `REX_HOOK` (or the legacy `REXCRT_EXPORT` alias) in the SDK will be handled natively. Functions without SDK implementations will still be renamed to `rexcrt_<Name>` but must be implemented in your project code.
 
 All addresses must be 4-byte aligned.

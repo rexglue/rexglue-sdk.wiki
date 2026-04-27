@@ -6,12 +6,11 @@ This page covers the shortest path from zero to a building ReXGlue recompiled pr
 
 - **CMake 3.25+**
 - **Ninja** build system
-- [Optional] PowerShell 7 for [[PSReX Dev Tooling]] (`rex-*` aliases that wrap the cmake workflow)
 
 ### Windows
 
 - [**Visual Studio 2022 Community Edition**](https://visualstudio.microsoft.com/vs/community/) with the **Desktop development with C++** workload, including:
-  - **C++ Clang Compiler for Windows** (18.x or newer)
+  - **C++ Clang Compiler for Windows** (20.x or newer)
   - **MSBuild support for LLVM (clang-cl) toolset**
 
 ### Linux
@@ -50,12 +49,12 @@ This generates:
 |------|---------|
 | `CMakeLists.txt` | Project build configuration with SDK discovery |
 | `CMakePresets.json` | Platform build presets (win-amd64, linux-amd64) |
-| `src/main.cpp` | Application entry point using [[ReXApp & Project Template]] |
+| `src/main.cpp` | Application entry point using [[ReXApp]] |
 | `src/foobar_app.h` | Your `ReXApp` subclass with override stubs |
 | `foobar_config.toml` | [[rexglue CLI Configuration File]] template |
 | `generated/rexglue.cmake` | SDK integration script (managed by `rexglue migrate`) |
 
-See [[ReXApp & Project Template]] for details on the generated project structure.
+See [[ReXApp]] for details on the generated project structure.
 
 
 ## Run Code Generation

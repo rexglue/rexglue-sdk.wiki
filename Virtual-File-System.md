@@ -25,7 +25,7 @@ The VFS is built on a device abstraction:
 
 The NullDevice is registered **after** `Partition1` because the VFS resolves devices in registration order. This ensures `Partition1` requests go to the real `HostPathDevice`, not the NullDevice.
 
-Paths are configured via `PathConfig` in [[ReXApp::OnConfigurePaths()|ReXApp & Project Template]], or via the `user_data_root` / `update_data_root` [[CVars|CVar System]].
+Paths are configured via `PathConfig` in [[ReXApp::OnConfigurePaths()|ReXApp]], or via the `user_data_root` / `update_data_root` [[CVars|CVar System]].
 
 > [!NOTE]
 > VFS mounts may change as the filesystem subsystem evolves. Verify actual mount behavior against current source if you depend on specific device paths.

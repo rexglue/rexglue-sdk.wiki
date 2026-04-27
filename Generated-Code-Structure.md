@@ -6,91 +6,87 @@ All files are written to the `out_directory_path` specified in the [[TOML config
 
 ```
 output_dir/
-  {project}_config.h         # Image constants (base address, code range, rexcrt flag)
-  {project}_config.cpp        # PPCImageConfig struct definition
-  {project}_init.h            # Forward declarations for all recompiled and import functions
-  {project}_init.cpp          # PPCFuncMappings[] table + init_function_table()
+  {project}_init.h            # Image constants, function-definition macros, forward declarations
+  {project}_init.cpp          # PPCImageConfig + PPCFuncMappings[]
   {project}_recomp.0.cpp      # Recompiled functions (batch 0)
   {project}_recomp.1.cpp      # Recompiled functions (batch 1)
   {project}_recomp.N.cpp      # ... split for parallel compilation
   sources.cmake               # Source file list for CMake inclusion
-  CMakeLists.txt              # Standalone build config (if emit_cmake enabled)
 ```
 
 The number of `_recomp.N.cpp` files depends on the function count and the `functions_per_file` CVar. Splitting keeps individual translation units small enough for reasonable compile times.
 
-## `{project}_config.h`
+## `{project}_init.h`
 
-Defines image layout constants consumed by the [[SDK runtime|Runtime Architecture Overview]] and the generated code:
+Defines image layout constants, the function-definition macros that recompiled code uses, and forward declarations for every function in the graph:
 
 ```cpp
 #pragma once
-#define PPC_IMAGE_BASE 0x82000000ull
-#define PPC_IMAGE_SIZE 0x1A00000ull
-#define PPC_CODE_BASE  0x82020000ull
-#define PPC_CODE_SIZE  0x190E000ull
+#define REX_IMAGE_BASE 0x82000000ull
+#define REX_IMAGE_SIZE 0x1A00000ull
+#define REX_CODE_BASE  0x82020000ull
+#define REX_CODE_SIZE  0x190E000ull
 #define REXCRT_HEAP 1  // 1 if [rexcrt] contains heap functions, 0 otherwise
 
-#include <rex/ppc/image_info.h>
+#include <rex/ppc.h>
+#include <rex/image_info.h>
+
 extern const rex::PPCImageInfo PPCImageConfig;
+extern PPCFuncMapping PPCFuncMappings[];
+
+// Macros used by every recompiled function below
+#define DECLARE_REX_FUNC(name) \
+  REX_EXTERN(name);            \
+  REX_EXTERN(__imp__##name)
+
+#define DEFINE_REX_FUNC(name)                                  \
+  __attribute__((alias("__imp__" #name))) REX_WEAK_FUNC(name); \
+  REX_EXTERN(__imp__##name)
+
+// Import function declarations
+DECLARE_REX_FUNC(__imp__NtAllocateVirtualMemory);
+DECLARE_REX_FUNC(__imp__DbgPrint);
+
+// Recompiled function declarations
+DECLARE_REX_FUNC(xstart);
+DECLARE_REX_FUNC(sub_82003A40);
+DECLARE_REX_FUNC(rexcrt_RtlAllocateHeap);
+// ...
 ```
 
-Additionally, `#define` flags are emitted for each register locality option enabled in the [[TOML config|rexglue CLI Configuration File]]:
+`DECLARE_REX_FUNC(name)` declares both the public symbol and the `__imp__`-prefixed strong implementation. Functions mapped to `[rexcrt]` entries in the [[rexglue CLI Configuration File]] use the `rexcrt_` prefix.
+
+### Register locality flags
+
+`#define` flags are emitted for each register locality option enabled in the [[TOML config|rexglue CLI Configuration File]]:
 
 | Define | Corresponding Config Flag |
 |---|---|
-| `PPC_CONFIG_SKIP_LR` | `skip_lr` |
-| `PPC_CONFIG_CTR_AS_LOCAL` | `ctr_as_local_variable` |
-| `PPC_CONFIG_XER_AS_LOCAL` | `xer_as_local_variable` |
-| `PPC_CONFIG_RESERVED_AS_LOCAL` | `reserved_register_as_local_variable` |
-| `PPC_CONFIG_SKIP_MSR` | `skip_msr` |
-| `PPC_CONFIG_CR_AS_LOCAL` | `cr_registers_as_local_variables` |
-| `PPC_CONFIG_NON_ARGUMENT_AS_LOCAL` | `non_argument_registers_as_local_variables` |
-| `PPC_CONFIG_NON_VOLATILE_AS_LOCAL` | `non_volatile_registers_as_local_variables` |
+| `REX_CONFIG_SKIP_LR` | `skip_lr` |
+| `REX_CONFIG_CTR_AS_LOCAL` | `ctr_as_local_variable` |
+| `REX_CONFIG_XER_AS_LOCAL` | `xer_as_local_variable` |
+| `REX_CONFIG_RESERVED_AS_LOCAL` | `reserved_register_as_local_variable` |
+| `REX_CONFIG_SKIP_MSR` | `skip_msr` |
+| `REX_CONFIG_CR_AS_LOCAL` | `cr_registers_as_local_variables` |
+| `REX_CONFIG_NON_ARGUMENT_AS_LOCAL` | `non_argument_registers_as_local_variables` |
+| `REX_CONFIG_NON_VOLATILE_AS_LOCAL` | `non_volatile_registers_as_local_variables` |
 
-## `{project}_config.cpp`
+## `{project}_init.cpp`
 
-Instantiates the `PPCImageInfo` struct used by the SDK runtime to set up the [[guest memory layout|Memory]] and function table:
+Defines `PPCImageConfig` (passed to the SDK runtime to set up the [[guest memory layout|Memory]] and function table) and `PPCFuncMappings[]` (the guest-to-host address table consumed by [[FunctionDispatcher|Runtime Architecture Overview]] during `Runtime::Setup()`):
 
 ```cpp
+#include "{project}_init.h"
+
 const rex::PPCImageInfo PPCImageConfig = {
-    PPC_CODE_BASE,      // code_base
-    PPC_CODE_SIZE,      // code_size
-    PPC_IMAGE_BASE,     // image_base
-    PPC_IMAGE_SIZE,     // image_size
+    REX_CODE_BASE,      // code_base
+    REX_CODE_SIZE,      // code_size
+    REX_IMAGE_BASE,     // image_base
+    REX_IMAGE_SIZE,     // image_size
     PPCFuncMappings,    // func_mappings
     REXCRT_HEAP,        // rexcrt_heap
 };
-```
 
-## `{project}_init.h`
-
-Forward declarations for every function in the graph. Three categories appear:
-
-```cpp
-#pragma once
-#include "{project}_config.h"
-#include <rex/ppc.h>
-
-// Import function declarations
-PPC_EXTERN_FUNC(__imp__NtAllocateVirtualMemory);
-PPC_EXTERN_FUNC(__imp__DbgPrint);
-// ...
-
-// Recompiled function declarations
-PPC_EXTERN_IMPORT(xstart);
-PPC_EXTERN_IMPORT(sub_82003A40);
-PPC_EXTERN_IMPORT(rexcrt_RtlAllocateHeap);
-// ...
-```
-
-`PPC_EXTERN_FUNC` and `PPC_EXTERN_IMPORT` are SDK macros that expand to the appropriate linkage declarations. Functions mapped to `[rexcrt]` entries in the [[rexglue CLI Configuration File]] use the `rexcrt_` prefix.
-
-## `{project}_init.cpp`: Function Mapping Table
-
-Contains the `PPCFuncMappings[]` array that maps guest addresses to host function pointers, plus an `init_function_table()` function that registers them with the [[runtime's Processor|Runtime Architecture Overview]]:
-
-```cpp
 PPCFuncMapping PPCFuncMappings[] = {
     { 0x82020000, xstart },
     { 0x82003A40, sub_82003A40 },
@@ -101,17 +97,15 @@ PPCFuncMapping PPCFuncMappings[] = {
 };
 ```
 
-At runtime, the application iterates this table and calls `processor->SetFunction(guest_addr, host_func_ptr)` for each entry. This populates the function dispatch table stored at `IMAGE_BASE + IMAGE_SIZE` in [[guest memory|Memory]], indexed by `(guest_addr - CODE_BASE) * 2` (8-byte function pointers).
+`Runtime::Setup()` walks `PPCFuncMappings[]` and calls `function_dispatcher->SetFunction(guest_addr, host_func_ptr)` for each entry. This populates the function dispatch table stored at `IMAGE_BASE + IMAGE_SIZE` in [[guest memory|Memory]], indexed by `(guest_addr - CODE_BASE) * 2` (8-byte function pointers).
 
 ## Recompiled Function Structure
 
 Each recompiled function follows a consistent pattern. Here is a representative example showing the key structural elements:
 
 ```cpp
-// Weak/alias pattern: allows link-time override
-__attribute__((alias("__imp__sub_82003A40"))) PPC_WEAK_FUNC(sub_82003A40);
-PPC_FUNC_IMPL(__imp__sub_82003A40) {
-    PPC_FUNC_PROLOGUE();
+DEFINE_REX_FUNC(sub_82003A40) {
+    REX_FUNC_PROLOGUE();
 
     // Local variable declarations (when register locality is enabled)
     PPCRegister r0{};
@@ -155,9 +149,9 @@ loc_82003A68:
 
 Key structural elements:
 
-- **Weak/alias pattern**: Every function is emitted as a weak symbol aliasing to an `__imp__` prefixed implementation. This allows user code to [[override any recompiled function|ReXApp & Project Template]] by defining a strong symbol with the same name, without modifying generated code.
-- **`PPC_FUNC_PROLOGUE()`**: SDK macro that sets up the function signature (`void name(PPCContext& ctx, uint8_t* base)`) and any per-function boilerplate.
-- **Local variable declarations**: Appear at the top of the function body. Only registers actually used in the function are declared.
+- **`DEFINE_REX_FUNC(name)`**: emits a weak alias from `name` to a strong `__imp__name` implementation, and opens the function body with the standard recompiled-function signature `void(PPCContext& ctx, uint8_t* base)`. The weak alias lets user code [[override any recompiled function|Function Overrides]] by defining a strong symbol with the same name.
+- **`REX_FUNC_PROLOGUE()`**: per-function prologue. Currently asserts membase alignment and (when profiling is enabled) opens a Tracy zone.
+- **Local variable declarations**: Only registers actually used in the function are declared, sized by the locality flags in [[rexglue CLI Configuration File]].
 - **Block comments**: Each basic block is annotated with its guest address. The original PPC disassembly appears as comments alongside each emitted C++ statement.
 - **Labels**: Internal branch targets use `loc_XXXXXXXX:` labels. Conditional branches emit `goto loc_XXXXXXXX;` for intra-function targets.
 - **Function calls**: Set `ctx.lr` to the return address, then call the target directly.
@@ -168,8 +162,8 @@ Key structural elements:
 Functions with SEH scope tables (when `--enable_exception_handlers` is used) wrap their body in platform SEH macros:
 
 ```cpp
-PPC_FUNC_IMPL(__imp__sub_82050000) {
-    PPC_FUNC_PROLOGUE();
+DEFINE_REX_FUNC(sub_82050000) {
+    REX_FUNC_PROLOGUE();
     // ... local declarations ...
     SEH_TRY {
         // ... function body ...
@@ -236,6 +230,6 @@ rexcrt_RtlAllocateHeap(ctx, base);  // instead of sub_820A0000
 
 ## Project Integration
 
-The `sources.cmake` file defines `GENERATED_SOURCES` which you add to your build target. See [[ReXApp & Project Template]] for project structure, function overriding (`PPC_HOOK`, `PPC_FUNC`), and mid-ASM hook usage.
+The `sources.cmake` file defines `GENERATED_SOURCES` which you add to your build target. See [[Function Overrides]] for `REX_HOOK` / `REX_HOOK_RAW` and the stub family, and [[Mid-ASM Hooks]] for in-function injection.
 
 Mid-ASM hook configuration is documented in [[rexglue CLI Configuration File]].

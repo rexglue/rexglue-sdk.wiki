@@ -1,4 +1,4 @@
-The logging system provides structured, category-based logging built on [spdlog](https://github.com/gabime/spdlog). Categories are extensible; SDK consumers can register their own without modifying SDK code. [[ReXApp|ReXApp & Project Template]] initializes logging automatically during startup.
+The logging system provides structured, category-based logging built on [spdlog](https://github.com/gabime/spdlog). Categories are extensible; SDK consumers can register their own without modifying SDK code. [[ReXApp]] initializes logging automatically during startup.
 
 Header: `<rex/logging.h>`
 

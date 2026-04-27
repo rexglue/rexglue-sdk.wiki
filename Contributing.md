@@ -20,7 +20,7 @@ cmake --build out/build/[preset name] --target install
 ```
 
 > [!TIP]
-> **Windows contributors:** [[PSReX Dev Tooling]] provides `rex-*` PowerShell aliases that wrap these cmake commands. Run `Import-Module ./scripts/PSReX` then use `rex-configure`, `rex-build`, etc.
+> **Windows contributors:** the `scripts/PSReX/` PowerShell module provides optional `rex-*` aliases that wrap the cmake workflow. `Import-Module ./scripts/PSReX` then use `rex-configure`, `rex-build`, `rex-test`, `rex-format`.
 
 ## Code Style
 

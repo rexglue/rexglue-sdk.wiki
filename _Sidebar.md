@@ -1,24 +1,25 @@
 **ReXGlue SDK**
 
 * [[Home]]
-* [[Contributing]]
 * [[Getting Started]]
-* [[PSReX Dev Tooling]]
+* [[Contributing]]
 
 **CLI Reference**
 
 * [[rexglue CLI Commands]]
 * [[rexglue CLI Configuration File]]
 
-**Codegen Pipeline**
+**Recompilation Pipeline**
 
 * [[Codegen Pipeline Overview]]
 * [[Generated Code Structure]]
+* [[Function Overrides]]
+* [[Mid-ASM Hooks]]
 
 **Runtime Architecture**
 
 * [[Runtime Architecture Overview]]
-* [[ReXApp & Project Template]]
+* [[ReXApp]]
 * [[Kernel State & Objects]]
 * [[Memory]]
 * [[Virtual File System]]
@@ -28,4 +29,3 @@
 * [[CVar System]]
 * [[Logging]]
 * [[SDK Install Modes]]
-

@@ -107,7 +107,7 @@ This offset is applied in two places:
 
 ## Function Table
 
-The recompiled function dispatch table is stored in guest memory immediately after the XEX image. This is the table that [[Processor::Execute()|Runtime Architecture Overview]] and [[thread dispatch|Kernel State & Objects]] use to resolve guest addresses to native C++ functions.
+The recompiled function dispatch table is stored in guest memory immediately after the XEX image. This is the table that [[FunctionDispatcher|Runtime Architecture Overview]] and [[thread dispatch|Kernel State & Objects]] use to resolve guest addresses to native C++ functions.
 
 - **Location:** `IMAGE_BASE + IMAGE_SIZE`
 - **Index formula:** `(guest_addr - CODE_BASE) * 2`. Each 4-byte-aligned guest address maps to an 8-byte host function pointer slot.
@@ -122,7 +122,7 @@ PPCFunc* func = memory->GetFunction(guest_addr);
 
 The table is populated during [[Runtime::Setup()|Runtime Architecture Overview]] from the `PPCFuncMappings[]` array in [[Generated Code Structure]].
 
-Thunk allocation (`Processor::AllocateThunk`) provides slots for dynamically resolved functions (e.g., addresses returned by `XexGetProcedureAddress` that need host-callable wrappers).
+Thunk allocation (`FunctionDispatcher::AllocateThunk`) provides slots for dynamically resolved functions (e.g., addresses returned by `XexGetProcedureAddress` that need host-callable wrappers).
 
 ## ReXCRT Allocator
 
@@ -136,7 +136,7 @@ For games that use standard CRT heap functions (malloc/free/realloc via `RtlAllo
 **Configuration:**
 - `rexcrt_heap_size_mb` [[CVar|CVar System]] controls the initial segment size (default varies by project).
 - `rexcrt_heap_enable` CVar can disable the heap entirely.
-- Initialization happens in [[ReXApp::OnInitialize()|ReXApp & Project Template]] after `LoadXexImage`, so the heap region does not conflict with the XEX image mapping.
+- Initialization happens in [[ReXApp::OnInitialize()|ReXApp]] after `LoadXexImage`, so the heap region does not conflict with the XEX image mapping.
 
 **API** (`rex::kernel::crt::ReXHeap`):
 
