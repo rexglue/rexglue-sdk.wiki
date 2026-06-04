@@ -28,7 +28,7 @@ Clone and build the SDK, then install it to a local prefix:
 git clone --recursive https://github.com/rexglue/rexglue-sdk.git
 cd rexglue-sdk
 cmake --preset win-amd64          # or linux-amd64
-cmake --build --preset win-amd64 --target install
+cmake --build out/build/win-amd64 --target install
 ```
 
 The install step registers the SDK in the CMake user package registry, so downstream projects can find it automatically via `find_package(rexglue)`.
