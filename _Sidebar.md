@@ -23,9 +23,24 @@
 * [[Kernel State & Objects]]
 * [[Memory]]
 * [[Virtual File System]]
+* [[Achievements]]
+* [[Vendored Plugins]]
+
+**Graphics Translation Layer**
+
+* [[Overview|Graphics Translation Layer]]
+* [[Native Rendering]]
+* [[Xenos Helpers]]
+
+**SDL Translation Layers**
+
+* [[Windowing Layer]]
+* [[Audio]]
+* [[Input]]
 
 **Technical Reference**
 
 * [[CVar System]]
 * [[Logging]]
+* [[Core Types/Utils|Core Types Utils]]
 * [[SDK Install Modes]]
