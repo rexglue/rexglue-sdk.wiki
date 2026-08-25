@@ -45,16 +45,11 @@ Installed packages are the recommended consumer workflow. A project may instead 
 
 ## Initialize a Project
 
-Initialization requires a project name and an existing entrypoint XEX:
+Initialization only requires a project name:
 
 ```bash
-rexglue init \
-  --project-name foobar \
-  --project-root ./foobar \
-  --xex-path /path/to/game/default.xex
+rexglue init --project-name foobar --project-root ./foobar
 ```
-
-`--game-root` defaults to the XEX's parent directory. Supply it explicitly when the entrypoint and guest DLLs share a larger asset root; `--scan-dll` discovers DLL modules below that root.
 
 The command emits:
 

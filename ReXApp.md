@@ -133,7 +133,7 @@ struct PathConfig {
 
 ## Generated Project Structure
 
-`rexglue init --project-name foobar --project-root ./foobar --xex-path <path>` produces:
+`rexglue init --project-name foobar --project-root ./foobar` produces:
 
 ```
 foobar/

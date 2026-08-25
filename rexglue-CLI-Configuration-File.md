@@ -57,7 +57,7 @@ max_jump_extension = 65536
 0x82001000 = { name = "GameUpdate", size = 128 }
 ```
 
-Includes are evaluated depth-first, so the including file (or the inline manifest table) has final precedence. Paths inside an `includes` array resolve relative to the file that declares them; input, output, and template paths stay relative to the manifest directory. Circular includes and nesting beyond 32 levels are errors.
+`rexglue init --with-config` (and `init module --with-config`) creates a blank `config/<binary>.toml` for the entrypoint and each module, and wires it into that binary's `includes` automatically. Both commands are idempotent: an existing config file is never overwritten, and a config already named in an `includes` array is never added twice, so re-running either command is safe. `init module --with-config` also backfills modules that were added without the flag. Includes are evaluated depth-first, so the including file (or the inline manifest table) has final precedence. Paths inside an `includes` array resolve relative to the file that declares them; input, output, and template paths stay relative to the manifest directory. Circular includes and nesting beyond 32 levels are errors.
 
 | Configuration form | Merge rule |
 |--------------------|------------|

@@ -22,10 +22,10 @@ Registered [[CVars|CVar System]] also appear as options in `--help`. CVar-backed
 
 ## `rexglue init`
 
-Initialize a new ReXGlue recompiled project from an entrypoint XEX.
+Initialize a new ReXGlue recompiled project.
 
 ```
-rexglue init --project-name <name> --xex-path <path> [flags]
+rexglue init --project-name <name> [flags]
 ```
 
 ### Required Flags
@@ -33,16 +33,21 @@ rexglue init --project-name <name> --xex-path <path> [flags]
 | Flag | Type | Description |
 |------|------|-------------|
 | `--project-name <name>` | string | Project name. Must start with a letter; may contain alphanumerics, spaces, underscores, and dashes. Automatically normalized to `snake_case`, `PascalCase`, and `UPPER_CASE` variants for use in generated code. |
-| `--xex-path <path>` | string | Entrypoint XEX. Must be a regular file within the effective game root. |
 
 ### Optional Flags
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--xex-path <path>` | string | `assets/default.xex` under the project root | Entrypoint XEX. An explicit path must exist and be a regular file within the effective game root. |
 | `--game-root <path>` | string | XEX's parent directory | Root of the title's asset tree |
 | `--project-root <path>` | string | current directory | Directory to create the project in |
 | `--scan-dll` | bool | `false` | Recursively discover `.dll` files under the game root and add one `[[modules]]` entry per file |
+| `--with-config` | bool | `false` | Create a blank `config/<binary>.toml` for the entrypoint and each scanned module, wired into the manifest's `includes` |
 | `--template-dir <path>` | string | *(none)* | Directory of project-template overrides |
+
+### Behavior
+
+When `--xex-path` is omitted, the manifest points at `assets/default.xex` and the project scaffolds even if that file doesn't exist yet - `assets/` is created, `--scan-dll` is skipped with a warning, and init reminds you to drop your game files in place before running `codegen` (which validates the binary when it runs). An explicit `--xex-path` that's missing is still a hard error.
 
 ### Generated Files
 
@@ -61,44 +66,40 @@ See [[ReXApp]] for the generated project structure and [[rexglue CLI Configurati
 
 ## `rexglue init module`
 
-Append a DLL recompilation unit to an existing project manifest.
+Add DLL recompilation units to an existing project manifest.
 
 ```
-rexglue init --project-name UNUSED --xex-path UNUSED \
-    module --project-root <path> --xex-path <path> --guest-path <path>
+rexglue init module <dll-path> [flags]
+rexglue init module --scan [flags]
 ```
 
 ### Flags
 
 | Flag | Type | Description |
 |------|------|-------------|
-| `--project-root <path>` | string | Directory containing the project manifest |
-| `--xex-path <path>` | string | The DLL XEX to add |
-| `--guest-path <path>` | string | Guest-visible name used by `XexLoadImage` |
+| `<dll-path>` | positional | The DLL XEX to add (omit with `--scan`) |
+| `--manifest <path>` | string | Project manifest TOML; auto-discovered in the cwd when omitted (same rules as `codegen`) |
+| `--guest-path <path>` | string | Guest-visible name used by `XexLoadImage`; derived from the DLL's position under the game root when omitted |
+| `--scan` | bool | Discover `.dll` files under the manifest's game root and add every missing entry |
+| `--with-config` | bool | Create a blank `config/<module>.toml` for each module this run touches — plus one for the entrypoint — wired into the matching `includes` |
 
 ### Behavior
 
-Guest paths are normalized for device prefixes, separators, case, and the project asset prefix. Adding a file or guest path that already has a record is an idempotent no-op.
-
-> [!NOTE]
-> The current CLI parser still requires the parent `init` options `--project-name` and `--xex-path`, but the `module` handler ignores them - `UNUSED` above marks this parser quirk. The subcommand's own `--xex-path` is authoritative.
+From the project root, the common case is a single argument: `rexglue init module assets/media/example.dll` — or `rexglue init module --scan` to pick up everything at once (useful after a scaffold-first `init`, where `--scan-dll` was skipped because `assets/` was empty). Guest paths are normalized for device prefixes, separators, case, and the project asset prefix; a DLL outside the game root requires an explicit `--guest-path`. Adding a file or guest path that already has a record is an idempotent no-op.
 
 ---
 
 ## `rexglue init achievements`
 
-Extract achievement metadata and image resources from an entrypoint XEX.
+Extract achievement metadata and image resources from the project's entrypoint XEX.
 
 ```
-rexglue init --project-name UNUSED --xex-path UNUSED \
-    achievements <xex_path> [output_dir] [--language <id>]
+rexglue init achievements [manifest] [output_dir] [--language <id>]
 ```
 
 ### Behavior
 
-Writes `achievements.toml`, unique achievement icons under `icons/<image-id>.png`, and the title image as `icons/title.png` when those XDBF resources exist. `output_dir` defaults to the XEX's directory. Language IDs are the Xbox language identifiers `1`-`12`; the default is English (`1`). See [[Achievements]].
-
-The same parser quirk applies as with `init module`: the parent `--project-name` / `--xex-path` are required but ignored; the positional `<xex_path>` is the extraction source.
+The manifest positional is auto-discovered in the cwd when omitted, so `rexglue init achievements` from the project root just works. Its `[entrypoint]` `file_path` (relative to the manifest directory) locates the XEX, and the manifest's `game_root` anchors the `game:` mount. Writes `achievements.toml`, unique achievement icons under `icons/<image-id>.png`, and the title image as `icons/title.png` when those XDBF resources exist. `output_dir` defaults to the XEX's directory. Language IDs are the Xbox language identifiers `1`-`12`; the default is English (`1`). See [[Achievements]].
 
 ---
 
