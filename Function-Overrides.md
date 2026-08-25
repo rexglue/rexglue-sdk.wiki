@@ -1,4 +1,4 @@
-Every recompiled function in the [[generated code|Generated Code Structure]] is emitted as a weak alias to a strong `__imp__`-prefixed implementation. You override a function by defining a strong symbol with the same name. The linker prefers your strong definition; the `__imp__` symbol always refers to the generated implementation, so you can wrap and call through to the original.
+Every recompiled function in the [[generated code|Generated Code Structure]] exposes a weak public symbol and a strong `__imp__`-prefixed implementation. On ELF/COFF hosts the public symbol is a weak alias; on Darwin it is a distinct weak, `musttail` forwarding thunk because Mach-O/ld64 does not provide an overridable alias. In both forms, defining a strong public symbol installs the override while `__imp__<name>` remains the call-through path to the generated implementation. On macOS, the two symbol addresses are intentionally unequal.
 
 This page covers the override and import macros from `<rex/hook.h>`. See [[Mid-ASM Hooks]] for in-function injection at specific instruction addresses.
 
@@ -92,9 +92,9 @@ uint32_t result = AddFunc(10, 20);
 |--|--|
 | `callable(ctx, base, args...)` | You already have a `PPCContext&` and `uint8_t*` (e.g. inside a `REX_HOOK_RAW`). |
 | `callable(frame, base, args...)` | You have a `rex::CallFrame` (isolated context for side calls). |
-| `callable(args...)` | No context in scope. Pulls the current thread's context, allocates a 0x70-byte guest stack frame, and runs in isolation. |
+| `callable(args...)` | No context is in lexical scope, but the current host thread is already bound to a guest `ThreadState`. Pulls that context, reserves a 0x70-byte guest stack frame, and runs in isolation. |
 
-The third form is the one to use from non-hook host code (event handlers, UI callbacks, background threads).
+The third form is not a general host-thread bridge: it dereferences the current `ThreadState` and active `KernelState`. An unbound UI or background thread must instead dispatch through `FunctionDispatcher` with an appropriate guest `ThreadState`, or marshal the work onto an already-bound guest execution path.
 
 ### CallFrame: isolated calling context
 

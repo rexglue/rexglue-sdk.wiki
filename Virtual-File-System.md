@@ -63,7 +63,7 @@ Symbolic link resolution is recursive (a link can point to another link), but th
 | `Rename` | Rename the file |
 | `QueryDirectory` | Iterate directory children with wildcard matching |
 
-**Async I/O:** `XFile` supports overlapped I/O via `CompleteOverlapped` and `CompleteOverlappedDeferred` on the `KernelState`. Completion is routed through the [[DPC|Kernel State & Objects]] dispatch queue, matching Xbox 360 I/O completion port semantics.
+**Async I/O:** `XFile` supports overlapped I/O via `CompleteOverlapped` and `CompleteOverlappedDeferred` on `KernelState`. Deferred completion uses the kernel's dedicated host work queue; it is distinct from the guest DPC list, whose dispatch is not implemented at this revision. See [[Kernel State & Objects#notifications-asynchronous-completion-and-dpc-state]].
 
 **File disposition modes** (matching Windows/Xbox 360 `NtCreateFile` semantics):
 
