@@ -1,11 +1,14 @@
-This page covers the shortest path from zero to a building ReXGlue recompiled project.
+This page covers the shortest path from zero to a building ReXGlue recompiled template.
 
 ## Prerequisites
 
 ### All Platforms
 
-- **CMake 3.25+**
-- **Ninja** build system
+| Host | Required toolchain and platform packages |
+|---|---|
+| Windows | LLVM Clang 18+; Visual Studio 2022 with Desktop development with C++ is the conventional SDK and linker environment. |
+| Linux | LLVM Clang 18+; `pkg-config`, X11/XCB development files, and Wayland client development files. Generated consumer presets currently name `clang-20` and `clang++-20`. |
+| macOS | Xcode 16+ / AppleClang 16+; Intel and Apple Silicon are supported. |
 
 ### Windows
 
@@ -17,6 +20,11 @@ This page covers the shortest path from zero to a building ReXGlue recompiled pr
 
 - **Clang 20+**
 - GTK3 development headers (`libgtk-3-dev` on Debian/Ubuntu)
+
+### macOS
+
+- **Apple Clang 16+**
+- `brew` to `install cmake` and `ninja`
 
 See [[SDK Install Modes]] for detailed install and discovery options.
 
@@ -31,31 +39,35 @@ cmake --preset win-amd64          # or linux-amd64
 cmake --build out/build/win-amd64 --target install
 ```
 
-The install step registers the SDK in the CMake user package registry, so downstream projects can find it automatically via `find_package(rexglue)`.
+The preset installs beneath `out/install/<platform>` and registers the package in CMake's per-user package registry. Add that prefix's `bin` directory to `PATH`, or invoke `rexglue` by its absolute path.
 
-You may also add the `bin/` directory from the install prefix to your `PATH` for easy access to the `rexglue` CLI.
+Installed packages are the recommended consumer workflow. A project may instead set `REXSDK_DIR` to an SDK source tree. See [[SDK Install Modes]].
 
 ## Initialize a Project
 
-Scaffold a new project with `rexglue init`:
+Initialization requires a project name and an existing entrypoint XEX:
 
 ```bash
-rexglue init --app_name "foobar" --app_root ./foobar
+rexglue init \
+  --project-name foobar \
+  --project-root ./foobar \
+  --xex-path /path/to/game/default.xex
 ```
 
-This generates:
+`--game-root` defaults to the XEX's parent directory. Supply it explicitly when the entrypoint and guest DLLs share a larger asset root; `--scan-dll` discovers DLL modules below that root.
+
+The command emits:
 
 | File | Purpose |
-|------|---------|
-| `CMakeLists.txt` | Project build configuration with SDK discovery |
-| `CMakePresets.json` | Platform build presets (win-amd64, linux-amd64) |
-| `src/main.cpp` | Application entry point using [[ReXApp]] |
-| `src/foobar_app.h` | Your `ReXApp` subclass with override stubs |
-| `foobar_config.toml` | [[rexglue CLI Configuration File]] template |
-| `generated/rexglue.cmake` | SDK integration script (managed by `rexglue migrate`) |
+|---|---|
+| `CMakeLists.txt` | Minimal host target invoking `rexglue_setup_target` |
+| `CMakePresets.json` | Windows, Linux, and macOS presets for AMD64 and ARM64 |
+| `src/main.cpp` | SDL entrypoint declaration through `REX_DEFINE_APP` |
+| `src/foobar_app.h` | Consumer-owned [[ReXApp]] subclass |
+| `foobar_manifest.toml` | Entrypoint, module, path, and code-generation configuration |
+| `generated/rexglue.cmake` | SDK-versioned, generator-owned integration logic |
 
-See [[ReXApp]] for details on the generated project structure.
-
+The XEX path is normalized relative to the project when practical. Treat the manifest as source and `generated/` code as derived output.
 
 ## Run Code Generation
 

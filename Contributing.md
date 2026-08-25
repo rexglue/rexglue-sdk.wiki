@@ -3,7 +3,7 @@ Guidelines for contributing to the ReXGlue SDK, covering build setup, code style
 ## Prerequisites
 
 - **CMake** 3.25+
-- **Clang** 20+
+- **LLVM Clang** 18+, or **AppleClang** 16+ / Xcode 16+
 - **Ninja**
 
 See [[Getting Started]] for full environment setup instructions.
@@ -14,6 +14,7 @@ See [[Getting Started]] for full environment setup instructions.
 # Configure (pick your platform preset)
 cmake --preset win-amd64    # Windows
 cmake --preset linux-amd64  # Linux
+cmake --preset mac-arm64    # macOS
 
 # Build and install
 cmake --build out/build/[preset name] --target install
