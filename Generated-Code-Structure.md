@@ -1,24 +1,30 @@
-The `rexglue codegen` command produces a self-contained directory of C++ source files that implement the recompiled game logic. This page documents the output layout, file roles, function structure, and integration points. See [[Codegen Pipeline Overview]] for how the analysis and recompilation phases produce this output.
+The `rexglue codegen` command produces a self-contained directory of C++ sources, declaration surfaces, dependency metadata, and build integration for each selected binary. See [[Codegen Pipeline Overview]] for the analysis that precedes emission.
 
 ## Output Directory Layout
 
-All files are written to the `out_directory_path` specified in the [[TOML config|rexglue CLI Configuration File]]. Old generated files are cleaned before each run. The naming prefix is the `project_name` from the config.
+Files are written to the binary's `out_directory_path` from the [[project manifest|rexglue CLI Configuration File]]. The manifest injects `[project].name` as the naming prefix. The writer removes recognized stale generated outputs while leaving unrelated consumer files intact.
 
 ```
 output_dir/
-  {project}_init.h            # Image constants, function-definition macros, forward declarations
-  {project}_init.cpp          # PPCImageConfig + PPCFuncMappings[]
-  {project}_recomp.0.cpp      # Recompiled functions (batch 0)
-  {project}_recomp.1.cpp      # Recompiled functions (batch 1)
-  {project}_recomp.N.cpp      # ... split for parallel compilation
-  sources.cmake               # Source file list for CMake inclusion
+  {project}_pch.h             # Stable configuration, PPC helpers, and function macros
+  {project}_funcs.h           # Complete guest-function declaration surface
+  {project}_funcs.N.h         # Minimal declarations required by partition N
+  {project}_init.h            # Consumer-facing aggregate header
+  {project}_init.cpp          # PPCImageInfo and PPCFuncMappings[]
+  {project}_register.cpp      # Entrypoint or DLL registration exports
+  {project}_recomp.N.cpp      # Partitioned recompiled function bodies
+  sources.cmake               # Generated source list
+  codegen.partition.json      # Stable size-based partition assignment
+  codegen.stamp               # Per-binary input fingerprint and output inventory
 ```
 
-The number of `_recomp.N.cpp` files depends on the function count and the `functions_per_file` CVar. Splitting keeps individual translation units small enough for reasonable compile times.
+The partitioner targets the `max_file_size_bytes` CVar and preserves prior assignments where practical, reducing gratuitous translation-unit churn. At the entrypoint output directory, project-level codegen also writes `codegen.d` and `codegen.build.stamp`; a multi-module manifest additionally emits `module_registry.cpp` and `dll_targets.cmake`.
 
-## `{project}_init.h`
+## Generated headers
 
-Defines image layout constants, the function-definition macros that recompiled code uses, and forward declarations for every function in the graph:
+`{project}_pch.h` contains image constants, code-generation policy defines, common SDK dependencies, memory/dispatch helpers, and the function-definition macros. `{project}_funcs.h` declares the complete symbol surface. `{project}_init.h` aggregates those two headers for consumer code; each recompilation partition includes a smaller `{project}_funcs.N.h` so unrelated symbol renames do not invalidate the precompiled header.
+
+Abridged `{project}_pch.h` content:
 
 ```cpp
 #pragma once
@@ -43,18 +49,9 @@ extern PPCFuncMapping PPCFuncMappings[];
   __attribute__((alias("__imp__" #name))) REX_WEAK_FUNC(name); \
   REX_EXTERN(__imp__##name)
 
-// Import function declarations
-DECLARE_REX_FUNC(__imp__NtAllocateVirtualMemory);
-DECLARE_REX_FUNC(__imp__DbgPrint);
-
-// Recompiled function declarations
-DECLARE_REX_FUNC(xstart);
-DECLARE_REX_FUNC(sub_82003A40);
-DECLARE_REX_FUNC(rexcrt_RtlAllocateHeap);
-// ...
 ```
 
-`DECLARE_REX_FUNC(name)` declares both the public symbol and the `__imp__`-prefixed strong implementation. Functions mapped to `[rexcrt]` entries in the [[rexglue CLI Configuration File]] use the `rexcrt_` prefix.
+`DECLARE_REX_FUNC(name)` declares the public symbol and its `__imp__`-prefixed generated implementation. Functions mapped through `[rexcrt]` use the `rexcrt_` prefix and resolve to SDK-native hooks rather than emitted guest bodies.
 
 ### Register locality flags
 
@@ -63,28 +60,33 @@ DECLARE_REX_FUNC(rexcrt_RtlAllocateHeap);
 | Define | Corresponding Config Flag |
 |---|---|
 | `REX_CONFIG_SKIP_LR` | `skip_lr` |
-| `REX_CONFIG_CTR_AS_LOCAL` | `ctr_as_local_variable` |
-| `REX_CONFIG_XER_AS_LOCAL` | `xer_as_local_variable` |
-| `REX_CONFIG_RESERVED_AS_LOCAL` | `reserved_register_as_local_variable` |
+| `REX_CONFIG_CTR_AS_LOCAL` | `ctr_as_local` |
+| `REX_CONFIG_XER_AS_LOCAL` | `xer_as_local` |
+| `REX_CONFIG_RESERVED_AS_LOCAL` | `reserved_as_local` |
 | `REX_CONFIG_SKIP_MSR` | `skip_msr` |
-| `REX_CONFIG_CR_AS_LOCAL` | `cr_registers_as_local_variables` |
-| `REX_CONFIG_NON_ARGUMENT_AS_LOCAL` | `non_argument_registers_as_local_variables` |
-| `REX_CONFIG_NON_VOLATILE_AS_LOCAL` | `non_volatile_registers_as_local_variables` |
+| `REX_CONFIG_CR_AS_LOCAL` | `cr_as_local` |
+| `REX_CONFIG_NON_ARGUMENT_AS_LOCAL` | `non_argument_as_local` |
+| `REX_CONFIG_NON_VOLATILE_AS_LOCAL` | `non_volatile_as_local` |
 
 ## `{project}_init.cpp`
 
-Defines `PPCImageConfig` (passed to the SDK runtime to set up the [[guest memory layout|Memory]] and function table) and `PPCFuncMappings[]` (the guest-to-host address table consumed by [[FunctionDispatcher|Runtime Architecture Overview]] during `Runtime::Setup()`):
+Defines `PPCImageConfig` (passed to the SDK runtime to establish the [[guest memory layout|Memory]] and function table) and `PPCFuncMappings[]` (the guest-to-host address table consumed by [[FunctionDispatcher|Runtime Architecture Overview]] during the extended `Runtime::Setup(PPCImageInfo, ...)` overload):
 
 ```cpp
 #include "{project}_init.h"
 
 const rex::PPCImageInfo PPCImageConfig = {
-    REX_CODE_BASE,      // code_base
-    REX_CODE_SIZE,      // code_size
-    REX_IMAGE_BASE,     // image_base
-    REX_IMAGE_SIZE,     // image_size
-    PPCFuncMappings,    // func_mappings
-    REXCRT_HEAP,        // rexcrt_heap
+    .code_base = REX_CODE_BASE,
+    .code_size = REX_CODE_SIZE,
+    .image_base = REX_IMAGE_BASE,
+    .image_size = REX_IMAGE_SIZE,
+    .func_mappings = PPCFuncMappings,
+    .rexcrt_heap = REXCRT_HEAP,
+    .codegen_flags = {
+        .skip_lr = true,
+        .ctr_as_local = true,
+        // ...remaining generated policy values...
+    },
 };
 
 PPCFuncMapping PPCFuncMappings[] = {
@@ -97,7 +99,7 @@ PPCFuncMapping PPCFuncMappings[] = {
 };
 ```
 
-`Runtime::Setup()` walks `PPCFuncMappings[]` and calls `function_dispatcher->SetFunction(guest_addr, host_func_ptr)` for each entry. This populates the function dispatch table stored at `IMAGE_BASE + IMAGE_SIZE` in [[guest memory|Memory]], indexed by `(guest_addr - CODE_BASE) * 2` (8-byte function pointers).
+The extended `Runtime::Setup(PPCImageInfo, ...)` overload walks `PPCFuncMappings[]` and calls `function_dispatcher->SetFunction(guest_addr, host_func_ptr)` for each entry. This populates the function dispatch table stored at `IMAGE_BASE + IMAGE_SIZE` in [[guest memory|Memory]], indexed by `(guest_addr - CODE_BASE) * 2` (8-byte function pointers). The base `Setup(...)` overload establishes the runtime subsystems but does not install this generated mapping surface.
 
 ## Recompiled Function Structure
 
@@ -108,26 +110,22 @@ DEFINE_REX_FUNC(sub_82003A40) {
     REX_FUNC_PROLOGUE();
 
     // Local variable declarations (when register locality is enabled)
-    PPCRegister r0{};
-    PPCRegister r11{};
-    PPCRegister r12{};
+    PPCXERRegister xer{};
     PPCCRRegister cr0{};
+    uint32_t ea{};
 
     // Block: 0x82003A40
     // stwu r1, -0x20(r1)
-    ctx.r1.s64 = ctx.r1.s64 + -32;
-    PPC_STORE_U32(base, ctx.r1.u32 + 4294967264, ctx.r1.u32);
-    // mflr r0
-    r0.u64 = ctx.lr;
-    // stw r0, 0x24(r1)
-    PPC_STORE_U32(base, ctx.r1.u32 + 36, r0.u32);
+    ea = -32 + ctx.r1.u32;
+    REX_STORE_U32(ea, ctx.r1.u32);
+    ctx.r1.u32 = ea;
     // bl sub_82010000
     ctx.lr = 0x82003A50;
     sub_82010000(ctx, base);
 
     // Block: 0x82003A50
     // cmpwi cr0, r3, 0
-    cr0.compare<int32_t>(ctx.r3.s32, 0, ctx.xer);
+    cr0.compare<int32_t>(ctx.r3.s32, 0, xer);
     // beq cr0, loc_82003A68
     if (cr0.eq) goto loc_82003A68;
     // bl __imp__DbgPrint
@@ -136,10 +134,6 @@ DEFINE_REX_FUNC(sub_82003A40) {
 
 loc_82003A68:
     // Block: 0x82003A68
-    // lwz r0, 0x24(r1)
-    r0.u64 = PPC_LOAD_U32(base, ctx.r1.u32 + 36);
-    // mtlr r0
-    ctx.lr = r0.u64;
     // addi r1, r1, 0x20
     ctx.r1.s64 = ctx.r1.s64 + 32;
     // blr
@@ -149,7 +143,7 @@ loc_82003A68:
 
 Key structural elements:
 
-- **`DEFINE_REX_FUNC(name)`**: emits a weak alias from `name` to a strong `__imp__name` implementation, and opens the function body with the standard recompiled-function signature `void(PPCContext& ctx, uint8_t* base)`. The weak alias lets user code [[override any recompiled function|Function Overrides]] by defining a strong symbol with the same name.
+- **`DEFINE_REX_FUNC(name)`**: exposes a weak public symbol, defines the strong `__imp__name` implementation, and opens the standardized `void(PPCContext& ctx, uint8_t* base)` body. ELF/COFF uses an alias; Darwin emits a distinct weak `musttail` thunk because Mach-O/ld64 has no overridable alias. In either form, a strong consumer definition [[overrides the recompiled function|Function Overrides]].
 - **`REX_FUNC_PROLOGUE()`**: per-function prologue. Currently asserts membase alignment and (when profiling is enabled) opens a Tracy zone.
 - **Local variable declarations**: Only registers actually used in the function are declared, sized by the locality flags in [[rexglue CLI Configuration File]].
 - **Block comments**: Each basic block is annotated with its guest address. The original PPC disassembly appears as comments alongside each emitted C++ statement.
@@ -159,7 +153,7 @@ Key structural elements:
 
 ### SEH Exception Handling
 
-Functions with SEH scope tables (when `--enable_exception_handlers` is used) wrap their body in platform SEH macros:
+Functions with SEH scope tables, when the binary configuration sets `generate_exception_handlers = true`, wrap their body in platform SEH macros:
 
 ```cpp
 DEFINE_REX_FUNC(sub_82050000) {
@@ -217,9 +211,9 @@ The `[rexcrt]` section in the [[rexglue CLI Configuration File]] maps C runtime 
 
 ```toml
 [rexcrt]
-RtlAllocateHeap = "0x820A0000"
-RtlFreeHeap = "0x820A0100"
-memcpy = "0x820B0000"
+RtlAllocateHeap = 0x820A0000
+RtlFreeHeap = 0x820A0100
+memcpy = 0x820B0000
 ```
 
 In generated code, all call sites targeting these addresses emit the `rexcrt_` name:
@@ -230,6 +224,8 @@ rexcrt_RtlAllocateHeap(ctx, base);  // instead of sub_820A0000
 
 ## Project Integration
 
-The `sources.cmake` file defines `GENERATED_SOURCES` which you add to your build target. See [[Function Overrides]] for `REX_HOOK` / `REX_HOOK_RAW` and the stub family, and [[Mid-ASM Hooks]] for in-function injection.
+`sources.cmake` defines `GENERATED_SOURCES`. Generated projects include it through `generated/rexglue.cmake`; `rexglue_setup_target()` creates the recompilation object library, applies the generated PCH and ABI-sensitive compile settings, and makes the host depend on `<project>_codegen`. A hand-assembled target must add the sources and call `rexglue_apply_recomp_settings()` itself, or its precompiled-header and exception-handling mode may diverge.
+
+See [[Function Overrides]] for `REX_HOOK`, `REX_HOOK_RAW`, and the stub family, and [[Mid-ASM Hooks]] for in-function injection.
 
 Mid-ASM hook configuration is documented in [[rexglue CLI Configuration File]].

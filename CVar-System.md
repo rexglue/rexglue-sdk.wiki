@@ -116,29 +116,31 @@ REXCVAR_DEFINE_BOOL(debug_overlay, false, "Debug", "Show debug overlay")
 
 ## Initialization and Precedence
 
-CVars are initialized in stages during application startup. [[ReXApp]] handles this automatically; only use the raw API if you are bypassing `ReXApp`.
+CVars are initialized in stages during application startup. Each value records its provenance, so precedence is enforced independently of the order in which sources are applied.
 
 ```
 Static init         REXCVAR_DEFINE_* macros register flags
      |
 Init(argc, argv)    Parse command-line arguments (via CLI11)
      |
-LoadConfig(path)    Load TOML config file
-     |
 ApplyEnvironment()  Apply REX_* environment variables
      |
-FinalizeInit()      Lock kInitOnly flags
+ReXApp setup        Load the application TOML file
 ```
 
-Later sources override earlier ones: environment variables take precedence over the config file, which takes precedence over CLI args, which take precedence over compiled defaults.
+The priority order is runtime mutation > command line > environment > TOML configuration > compiled default. A lower-priority source never overwrites a value already supplied by a higher-priority source.
+
+`FinalizeInit()` locks `kInitOnly` flags and reports unresolved deferred values. The current shared SDL entrypoint does not invoke it automatically; a bespoke host that requires this enforcement must call it after every intended initialization source and late registration has been applied.
 
 ### Command-line arguments
 
 `Init()` registers every defined cvar as a CLI11 option. Flags are passed with `--` prefix:
 
 ```
-myapp --audio_mute true --texture_cache_limit 512 --log_level debug
+myapp --audio_mute --texture_cache_limit 512 --log_level debug
 ```
+
+Boolean CVars use presence/negation syntax: `--name` selects `true` and `--no-name` selects `false`. For a CVar that registers after the initial parse, the deferred parser also accepts `--name=value`; it deliberately does not consume an ambiguous separated `--name value` pair.
 
 Unrecognized arguments are returned as a `std::vector<std::string>` for the application to handle.
 
